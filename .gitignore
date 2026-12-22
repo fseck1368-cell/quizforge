@@ -1,7 +1,7 @@
-target/
 *.class
-*.jar
 *.log
+# Keep the built JAR for cloud deployment
+!target/*.jar
 .idea/
 *.iml
 .vscode/
