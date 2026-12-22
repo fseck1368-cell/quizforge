@@ -1,13 +1,9 @@
 FROM maven:3.9-eclipse-temurin-17-alpine AS build
 WORKDIR /app
 
-# Cache dependencies separately (this layer is cached if pom.xml doesn't change)
 COPY pom.xml .
-RUN mvn dependency:go-offline -q
-
-# Build the app
 COPY src ./src
-RUN mvn clean package -DskipTests -q -o
+RUN mvn clean package -DskipTests -q
 
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
