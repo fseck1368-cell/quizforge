@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QuizForge - Surveillance en direct</title>
+    <link rel="stylesheet" th:href="@{/css/style.css?v=9}">
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2/lib/stomp.min.js"></script>
+    <style>
+        .monitor-header {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--border-radius);
+            padding: 1.5rem 2rem;
+            margin-bottom: 1.5rem;
+            box-shadow: var(--shadow-md);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 1rem;
+            border-top: 3px solid var(--primary-start);
+        }
+        .monitor-header h2 {
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .live-indicator {
+            width: 12px;
+            height: 12px;
+            background: #ef4444;
+            border-radius: 50%;
+            animation: pulse 1.5s ease-in-out infinite;
+            box-shadow: 0 0 8px rgba(239, 68, 68, 0.6);
+        }
+        .connected-count {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: var(--border-radius-sm);
+            padding: 0.5rem 1rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+        .connected-count span {
+            color: var(--primary-start);
+            font-size: 1.2rem;
+            font-weight: 800;
+        }
+        .students-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 1rem;
+            margin: 1.5rem 0;
+        }
+        .student-card {
+            background: var(--bg-card);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--border-radius);
+            padding: 1.25rem;
+            transition: transform 0.3s var(--ease-smooth), box-shadow 0.3s var(--ease-smooth);
+            animation: fadeInUp 0.4s var(--ease-smooth);
+        }
+        .student-card:hover {
+            transform: translateY(-3px);
+            box-shadow: var(--shadow-lg);
+        }
+        .student-card.has-alert {
+            border-color: rgba(239, 68, 68, 0.5);
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.15);
+        }
+        .student-name {
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 0.5rem;
+            font-size: 1rem;
+        }
+        .student-progress {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin: 0.5rem 0;
+        }
+        .student-progress .progress-bar {
+            flex: 1;
+            height: 6px;
+        }
+        .student-progress .progress-text {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            white-space: nowrap;
+            font-weight: 600;
+        }
+        .student-status {
+            display: inline-block;
+            padding: 0.2rem 0.6rem;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+        .status-active {
+            background: var(--badge-easy-bg);
+            color: var(--badge-easy-text);
+        }
+        .status-finished {
+            background: var(--badge-bloom-bg);
+            color: var(--badge-bloom-text);
+        }
+        .status-suspicious {
+            background: var(--badge-hard-bg);
+            color: var(--badge-hard-text);
+        }
+        .student-alerts {
+            margin-top: 0.5rem;
+            font-size: 0.8rem;
+            color: #f87171;
+        }
+        .alert-item {
+            padding: 0.2rem 0;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+        .alert-icon {
+            font-size: 0.7rem;
+        }
+
+        /* Cheating alerts toast section */
+        .alerts-section {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            border-radius: var(--border-radius);
+            padding: 1.5rem;
+            margin-top: 1.5rem;
+            box-shadow: var(--shadow-md);
+        }
+        .alerts-section h3 {
+            color: #f87171;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .alerts-list {
+            max-height: 300px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        .alert-toast {
+            padding: 0.75rem 1rem;
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            border-left: 4px solid #ef4444;
+            border-radius: var(--border-radius-sm);
+            font-size: 0.85rem;
+            color: #fca5a5;
+            animation: slideInRight 0.3s var(--ease-smooth);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .alert-toast .alert-time {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+        .no-students {
+            text-align: center;
+            padding: 3rem;
+            color: var(--text-muted);
+        }
+        .no-students p {
+            margin-top: 0.5rem;
+            font-size: 0.9rem;
+        }
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+        .connection-status.connected {
+            color: #4ade80;
+        }
+        .connection-status.disconnected {
+            color: #f87171;
+        }
+    </style>
+</head>
+<body>
+    <div class="quiz-decorations">
+        <span class="deco deco-1">?</span>
+        <span class="deco deco-2">A</span>
+        <span class="deco deco-3">B</span>
+        <span class="deco deco-4">C</span>
+        <span class="deco deco-5">D</span>
+        <span class="deco deco-6">&#10003;</span>
+        <span class="deco deco-7">?</span>
+        <span class="deco deco-8">&#10007;</span>
+    </div>
+
+    <header>
+        <h1><a th:href="@{/}">QuizForge</a></h1>
+        <p>Surveillance d'examen en temps reel</p>
+        <nav class="header-nav">
+            <a th:href="@{/}" class="nav-link">Accueil</a>
+            <a th:href="@{/stats}" class="nav-link">Statistiques</a>
+            <a th:href="@{/leaderboard}" class="nav-link">Classement</a>
+            <form th:action="@{/logout}" method="post" style="display:inline;">
+                <button type="submit" class="nav-link" style="background:none;border:none;cursor:pointer;font:inherit;">Deconnexion</button>
+            </form>
+        </nav>
+    </header>
+
+    <main>
+        <!-- Monitor header -->
+        <div class="monitor-header">
+            <h2>
+                <span class="live-indicator"></span>
+                Surveillance en direct
+            </h2>
+            <div class="connected-count">
+                Etudiants connectes: <span id="student-count">0</span>
+            </div>
+            <div id="connection-status" class="connection-status disconnected">
+                Connexion en cours...
+            </div>
+        </div>
+
+        <!-- Students grid -->
+        <div id="students-container" class="students-grid">
+            <div class="no-students" id="no-students-msg">
+                <p>En attente des etudiants...</p>
+                <p>Les etudiants apparaitront ici des qu'ils rejoindront l'examen.</p>
+            </div>
+        </div>
+
+        <!-- Cheating alerts section -->
+        <div class="alerts-section">
+            <h3>Alertes de triche</h3>
+            <div id="alerts-list" class="alerts-list">
+                <p id="no-alerts-msg" style="color: var(--text-muted); font-size: 0.85rem;">Aucune alerte pour le moment.</p>
+            </div>
+        </div>
+
+        <a th:href="@{/}" class="btn btn-back" style="margin-top: 20px;">Retour</a>
+    </main>
+
+    <div id="toast-container"></div>
+
+    <script th:inline="javascript">
+        const quizId = /*[[${quizId}]]*/ 0;
+    </script>
+    <script>
+        (function() {
+            const students = {};
+            let stompClient = null;
+            let alertCount = 0;
+
+            function connect() {
+                const socket = new SockJS('/ws');
+                stompClient = Stomp.over(socket);
+                stompClient.debug = null; // Suppress debug logs
+
+                stompClient.connect({}, function(frame) {
+                    // Update connection status
+                    const statusEl = document.getElementById('connection-status');
+                    statusEl.textContent = 'Connecte';
+                    statusEl.className = 'connection-status connected';
+
+                    // Subscribe to monitor topic for this quiz
+                    stompClient.subscribe('/topic/monitor/' + quizId, function(message) {
+                        const data = JSON.parse(message.body);
+                        handleMonitorEvent(data);
+                    });
+                }, function(error) {
+                    const statusEl = document.getElementById('connection-status');
+                    statusEl.textContent = 'Deconnecte - Tentative de reconnexion...';
+                    statusEl.className = 'connection-status disconnected';
+                    // Reconnect after 5 seconds
+                    setTimeout(connect, 5000);
+                });
+            }
+
+            function handleMonitorEvent(data) {
+                switch(data.type) {
+                    case 'JOIN':
+                        addStudent(data);
+                        break;
+                    case 'PROGRESS':
+                        updateStudentProgress(data);
+                        break;
+                    case 'FINISH':
+                        markStudentFinished(data);
+                        break;
+                    case 'CHEATING':
+                        addCheatingAlert(data);
+                        break;
+                }
+            }
+
+            function addStudent(data) {
+                const name = data.studentName;
+                if (!students[name]) {
+                    students[name] = {
+                        name: name,
+                        currentQuestion: 1,
+                        totalQuestions: data.totalQuestions || '?',
+                        status: 'active',
+                        alerts: []
+                    };
+                }
+                hideNoStudentsMessage();
+                renderStudents();
+            }
+
+            function updateStudentProgress(data) {
+                const name = data.studentName;
+                if (!students[name]) {
+                    students[name] = {
+                        name: name,
+                        currentQuestion: data.currentQuestion,
+                        totalQuestions: data.totalQuestions,
+                        status: 'active',
+                        alerts: []
+                    };
+                    hideNoStudentsMessage();
+                } else {
+                    students[name].currentQuestion = data.currentQuestion;
+                    students[name].totalQuestions = data.totalQuestions;
+                }
+                renderStudents();
+            }
+
+            function markStudentFinished(data) {
+                const name = data.studentName;
+                if (students[name]) {
+                    students[name].status = 'finished';
+                }
+                renderStudents();
+            }
+
+            function addCheatingAlert(data) {
+                const name = data.studentName;
+                const eventType = data.eventType || 'unknown';
+                const timestamp = new Date().toLocaleTimeString('fr-FR');
+
+                // Mark student as suspicious
+                if (students[name]) {
+                    students[name].status = 'suspicious';
+                    students[name].alerts.push({ type: eventType, time: timestamp });
+                }
+
+                // Add to alerts list
+                const alertsList = document.getElementById('alerts-list');
+                const noAlertsMsg = document.getElementById('no-alerts-msg');
+                if (noAlertsMsg) noAlertsMsg.remove();
+
+                alertCount++;
+                const alertEl = document.createElement('div');
+                alertEl.className = 'alert-toast';
+
+                let eventLabel = eventType;
+                switch(eventType) {
+                    case 'TAB_SWITCH': eventLabel = 'Changement d\'onglet'; break;
+                    case 'COPY': eventLabel = 'Tentative de copie'; break;
+                    case 'PASTE': eventLabel = 'Tentative de collage'; break;
+                    case 'CUT': eventLabel = 'Tentative de couper'; break;
+                    case 'RIGHT_CLICK': eventLabel = 'Clic droit'; break;
+                }
+
+                alertEl.innerHTML = '<span><strong>' + name + '</strong> - ' + eventLabel + '</span><span class="alert-time">' + timestamp + '</span>';
+                alertsList.insertBefore(alertEl, alertsList.firstChild);
+
+                // Show toast notification
+                showToast('Alerte: ' + name + ' - ' + eventLabel, 'error');
+
+                renderStudents();
+            }
+
+            function hideNoStudentsMessage() {
+                const msg = document.getElementById('no-students-msg');
+                if (msg) msg.style.display = 'none';
+            }
+
+            function renderStudents() {
+                const container = document.getElementById('students-container');
+                const studentNames = Object.keys(students);
+
+                // Update count
+                document.getElementById('student-count').textContent = studentNames.length;
+
+                // Clear and re-render (except no-students message)
+                const noMsg = document.getElementById('no-students-msg');
+                container.innerHTML = '';
+                if (noMsg && studentNames.length === 0) {
+                    container.appendChild(noMsg);
+                    return;
+                }
+
+                studentNames.forEach(function(name) {
+                    const student = students[name];
+                    const card = document.createElement('div');
+                    card.className = 'student-card' + (student.alerts.length > 0 ? ' has-alert' : '');
+
+                    let statusClass = 'status-active';
+                    let statusText = 'En cours';
+                    if (student.status === 'finished') {
+                        statusClass = 'status-finished';
+                        statusText = 'Termine';
+                    } else if (student.status === 'suspicious') {
+                        statusClass = 'status-suspicious';
+                        statusText = 'Suspect';
+                    }
+
+                    const progressPct = student.totalQuestions !== '?'
+                        ? Math.round((student.currentQuestion / student.totalQuestions) * 100)
+                        : 0;
+
+                    let alertsHtml = '';
+                    if (student.alerts.length > 0) {
+                        alertsHtml = '<div class="student-alerts">';
+                        student.alerts.slice(-3).forEach(function(alert) {
+                            alertsHtml += '<div class="alert-item"><span class="alert-icon">&#9888;</span> ' + alert.type + ' (' + alert.time + ')</div>';
+                        });
+                        if (student.alerts.length > 3) {
+                            alertsHtml += '<div class="alert-item" style="color: var(--text-muted);">+ ' + (student.alerts.length - 3) + ' autres alertes</div>';
+                        }
+                        alertsHtml += '</div>';
+                    }
+
+                    card.innerHTML =
+                        '<div class="student-name">' + escapeHtml(student.name) + '</div>' +
+                        '<span class="student-status ' + statusClass + '">' + statusText + '</span>' +
+                        '<div class="student-progress">' +
+                            '<div class="progress-bar"><div class="progress-bar-fill" style="width: ' + progressPct + '%"></div></div>' +
+                            '<span class="progress-text">Q' + student.currentQuestion + '/' + student.totalQuestions + '</span>' +
+                        '</div>' +
+                        alertsHtml;
+
+                    container.appendChild(card);
+                });
+            }
+
+            function escapeHtml(text) {
+                var div = document.createElement('div');
+                div.appendChild(document.createTextNode(text));
+                return div.innerHTML;
+            }
+
+            function showToast(message, type) {
+                const container = document.getElementById('toast-container');
+                const toast = document.createElement('div');
+                toast.className = 'toast toast-' + type + ' show';
+                toast.textContent = message;
+                container.appendChild(toast);
+                setTimeout(function() {
+                    toast.classList.remove('show');
+                    setTimeout(function() { toast.remove(); }, 300);
+                }, 4000);
+            }
+
+            // Start connection
+            connect();
+        })();
+    </script>
+</body>
+</html>

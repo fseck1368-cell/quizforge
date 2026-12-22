@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="'QuizForge - Examen: ' + ${quiz.title}">Examen</title>
+    <link rel="stylesheet" th:href="@{/css/style.css?v=9}">
+</head>
+<body>
+    <!-- Floating quiz decorations -->
+    <div class="quiz-decorations">
+        <span class="deco deco-1">?</span>
+        <span class="deco deco-2">A</span>
+        <span class="deco deco-3">B</span>
+        <span class="deco deco-4">C</span>
+        <span class="deco deco-5">D</span>
+        <span class="deco deco-6">&#10003;</span>
+        <span class="deco deco-7">?</span>
+        <span class="deco deco-8">&#10007;</span>
+    </div>
+
+    <header>
+        <h1><a th:href="@{/}">QuizForge</a></h1>
+    </header>
+
+    <main>
+        <!-- Already passed message -->
+        <div th:if="${alreadyPassed}" class="exam-container">
+            <div class="alert alert-error" style="text-align:center; padding:2rem;">
+                <h2 style="margin-bottom:1rem;">Examen deja passe</h2>
+                <p>Vous avez deja passe cet examen. Une seule tentative est autorisee.</p>
+                <p style="margin-top:1rem;">
+                    <a th:href="@{/exam/{id}/results/{attemptId}(id=${quiz.id}, attemptId=${attempt.id})}" class="btn btn-primary">Voir mes resultats</a>
+                </p>
+                <p style="margin-top:1rem;">
+                    <a th:href="@{/login}" class="btn btn-secondary">Retour</a>
+                </p>
+            </div>
+        </div>
+
+        <!-- Start screen -->
+        <div id="exam-start" class="exam-container" th:if="${!alreadyPassed}">
+            <h2 th:text="${quiz.title}">Titre</h2>
+            <div class="quiz-meta">
+                <span class="badge badge-subject" th:text="${quiz.subject}">Sujet</span>
+                <span class="badge" th:classappend="${quiz.difficulty.name() == 'EASY' ? 'badge-easy' : (quiz.difficulty.name() == 'HARD' ? 'badge-hard' : 'badge-medium')}" th:text="${quiz.difficulty}">Difficulte</span>
+                <span class="badge badge-info" th:text="${quiz.questions.size() + ' questions'}">N</span>
+            </div>
+            <div th:if="${quiz.timeLimitMinutes != null}" class="time-info">
+                <p>Temps limite: <strong th:text="${quiz.timeLimitMinutes + ' minutes'}"></strong></p>
+            </div>
+            <div class="form-group" style="margin-top: 1.5rem;" th:if="${studentUsername == null}">
+                <label for="studentName">Votre nom</label>
+                <input type="text" id="studentName" placeholder="Entrez votre nom..." required>
+            </div>
+            <div th:if="${studentUsername != null}" style="margin-top: 1.5rem;">
+                <p style="color:#ccc;">Connecte en tant que: <strong th:text="${studentUsername}" style="color:var(--primary-start);"></strong></p>
+                <input type="hidden" id="studentName" th:value="${studentUsername}">
+            </div>
+            <button onclick="startExam()" class="btn btn-primary btn-large">Commencer l'examen</button>
+        </div>
+
+        <!-- Exam in progress -->
+        <div id="exam-progress" class="exam-container" style="display:none;">
+            <div class="exam-header">
+                <div class="exam-progress">
+                    <div class="progress-bar">
+                        <div id="progress-fill" class="progress-fill"></div>
+                    </div>
+                    <span id="progress-text">1 / <span th:text="${quiz.questions.size()}">5</span></span>
+                </div>
+                <div id="exam-timer" class="exam-timer">00:00</div>
+            </div>
+
+            <div id="question-container">
+                <div th:each="question, iter : ${quiz.questions}"
+                     th:id="'question-' + ${iter.index}"
+                     class="exam-question"
+                     style="display:none;">
+                    <h3 th:text="'Question ' + ${iter.count} + ' / ' + ${quiz.questions.size()}">Q</h3>
+                    <p class="question-text" th:text="${question.text}">Texte</p>
+                    <div class="exam-answers">
+                        <div th:each="answer, aIter : ${question.answers}"
+                             class="exam-answer"
+                             th:attr="data-answer-id=${answer.id}"
+                             th:onclick="'selectAnswer(' + ${iter.index} + ', ' + ${answer.id} + ', this)'">
+                            <span class="answer-letter" th:text="${'ABCDEF'.charAt(aIter.index)}">A</span>
+                            <span th:text="${answer.text}">Reponse</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="exam-nav">
+                <button id="btn-prev" onclick="prevQuestion()" class="btn btn-secondary" disabled>Precedent</button>
+                <button id="btn-next" onclick="nextQuestion()" class="btn btn-primary">Suivant</button>
+                <button id="btn-submit" onclick="submitExam()" class="btn btn-success" style="display:none;">Terminer</button>
+            </div>
+        </div>
+
+        <!-- Loading -->
+        <div id="exam-loading" class="exam-container" style="display:none;">
+            <div class="loading-spinner"></div>
+            <p>Correction en cours...</p>
+        </div>
+    </main>
+
+    <!-- Anti-cheat warning banner -->
+    <div id="cheat-warning" style="display:none; position:fixed; top:0; left:0; right:0; z-index:9999; padding:12px 20px; background:rgba(239,68,68,0.95); color:white; text-align:center; font-weight:600; font-size:0.9rem; animation: slideInRight 0.3s ease;">
+        <span id="cheat-warning-text">Attention: tentative de sortie detectee. Cette action est enregistree.</span>
+        <span id="cheat-counter" style="margin-left:15px; background:rgba(0,0,0,0.3); padding:2px 10px; border-radius:12px; font-size:0.8rem;"></span>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2/lib/stomp.min.js"></script>
+
+    <script th:inline="javascript">
+        const quizId = /*[[${quiz.id}]]*/ 0;
+        const totalQuestions = /*[[${quiz.questions.size()}]]*/ 0;
+        const timeLimit = /*[[${quiz.timeLimitMinutes}]]*/ null;
+        let currentQuestion = 0;
+        let answers = new Array(totalQuestions).fill(null);
+        let startTime = null;
+        let timerInterval = null;
+
+        // WebSocket connection
+        let stompClient = null;
+
+        function connectWebSocket() {
+            try {
+                const socket = new SockJS('/ws');
+                stompClient = Stomp.over(socket);
+                stompClient.debug = null;
+                stompClient.connect({}, function(frame) {
+                    console.log('WebSocket connected');
+                }, function(error) {
+                    console.log('WebSocket connection failed, retrying...');
+                    setTimeout(connectWebSocket, 5000);
+                });
+            } catch(e) {
+                console.log('WebSocket not available');
+            }
+        }
+
+        function sendWsMessage(destination, payload) {
+            if (stompClient && stompClient.connected) {
+                stompClient.send(destination, {}, JSON.stringify(payload));
+            }
+        }
+
+        // Initialize WebSocket on page load
+        connectWebSocket();
+
+        function startExam() {
+            const name = document.getElementById('studentName').value.trim();
+            if (!name) { alert('Veuillez entrer votre nom'); return; }
+            document.getElementById('exam-start').style.display = 'none';
+            document.getElementById('exam-progress').style.display = 'block';
+            showQuestion(0);
+            startTime = Date.now();
+            timerInterval = setInterval(updateTimer, 1000);
+
+            // Notify via WebSocket: student joined
+            sendWsMessage('/app/exam.join', {
+                quizId: quizId,
+                studentName: name,
+                totalQuestions: totalQuestions
+            });
+
+            // Initialize anti-cheat
+            initAntiCheat(name);
+        }
+
+        function updateTimer() {
+            const elapsed = Math.floor((Date.now() - startTime) / 1000);
+            const minutes = Math.floor(elapsed / 60).toString().padStart(2, '0');
+            const seconds = (elapsed % 60).toString().padStart(2, '0');
+            document.getElementById('exam-timer').textContent = minutes + ':' + seconds;
+
+            if (timeLimit && elapsed >= timeLimit * 60) {
+                submitExam();
+            }
+        }
+
+        function showQuestion(index) {
+            document.querySelectorAll('.exam-question').forEach(q => q.style.display = 'none');
+            document.getElementById('question-' + index).style.display = 'block';
+            currentQuestion = index;
+
+            document.getElementById('btn-prev').disabled = (index === 0);
+            document.getElementById('btn-next').style.display = (index === totalQuestions - 1) ? 'none' : 'inline-block';
+            document.getElementById('btn-submit').style.display = (index === totalQuestions - 1) ? 'inline-block' : 'none';
+
+            const pct = ((index + 1) / totalQuestions) * 100;
+            document.getElementById('progress-fill').style.width = pct + '%';
+            document.getElementById('progress-text').textContent = (index + 1) + ' / ' + totalQuestions;
+
+            // Notify progress via WebSocket
+            const studentName = document.getElementById('studentName').value.trim();
+            if (studentName && startTime) {
+                sendWsMessage('/app/exam.progress', {
+                    quizId: quizId,
+                    studentName: studentName,
+                    currentQuestion: index + 1,
+                    totalQuestions: totalQuestions
+                });
+            }
+        }
+
+        function selectAnswer(questionIndex, answerId, el) {
+            answers[questionIndex] = answerId;
+            const parent = el.parentElement;
+            parent.querySelectorAll('.exam-answer').forEach(a => a.classList.remove('selected'));
+            el.classList.add('selected');
+        }
+
+        function prevQuestion() { if (currentQuestion > 0) showQuestion(currentQuestion - 1); }
+        function nextQuestion() { if (currentQuestion < totalQuestions - 1) showQuestion(currentQuestion + 1); }
+
+        function submitExam() {
+            clearInterval(timerInterval);
+            const timeSpent = Math.floor((Date.now() - startTime) / 1000);
+            const studentName = document.getElementById('studentName').value.trim();
+
+            document.getElementById('exam-progress').style.display = 'none';
+            document.getElementById('exam-loading').style.display = 'block';
+
+            // Notify via WebSocket: student finished
+            sendWsMessage('/app/exam.finish', {
+                quizId: quizId,
+                studentName: studentName
+            });
+
+            fetch('/exam/' + quizId + '/submit', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ studentName: studentName, answers: answers, timeSpentSeconds: timeSpent })
+            })
+            .then(r => r.json())
+            .then(result => {
+                window.location.href = '/exam/' + quizId + '/results/' + result.attemptId;
+            })
+            .catch(err => {
+                alert('Erreur: ' + err.message);
+                document.getElementById('exam-loading').style.display = 'none';
+                document.getElementById('exam-progress').style.display = 'block';
+            });
+        }
+
+        // ============================
+        // ANTI-CHEAT MODULE
+        // ============================
+        function initAntiCheat(studentName) {
+            let cheatingCount = 0;
+            const warningBanner = document.getElementById('cheat-warning');
+            const counterEl = document.getElementById('cheat-counter');
+            let warningTimeout = null;
+
+            function reportCheating(eventType) {
+                cheatingCount++;
+                counterEl.textContent = cheatingCount + ' infraction(s) detectee(s)';
+
+                // Show warning banner
+                warningBanner.style.display = 'block';
+                if (warningTimeout) clearTimeout(warningTimeout);
+                warningTimeout = setTimeout(function() {
+                    warningBanner.style.display = 'none';
+                }, 5000);
+
+                // Report to backend via REST
+                fetch('/api/cheating/report', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        quizId: quizId,
+                        studentName: studentName,
+                        eventType: eventType
+                    })
+                }).catch(function(e) { /* silently fail */ });
+
+                // Report via WebSocket
+                sendWsMessage('/app/exam.cheating', {
+                    quizId: quizId,
+                    studentName: studentName,
+                    eventType: eventType
+                });
+            }
+
+            // Detect tab/window switch
+            document.addEventListener('visibilitychange', function() {
+                if (document.hidden) {
+                    reportCheating('TAB_SWITCH');
+                }
+            });
+
+            // Detect copy attempts
+            document.addEventListener('copy', function(e) {
+                e.preventDefault();
+                reportCheating('COPY');
+            });
+
+            // Detect paste attempts
+            document.addEventListener('paste', function(e) {
+                e.preventDefault();
+                reportCheating('PASTE');
+            });
+
+            // Detect cut attempts
+            document.addEventListener('cut', function(e) {
+                e.preventDefault();
+                reportCheating('CUT');
+            });
+
+            // Detect right-click
+            document.addEventListener('contextmenu', function(e) {
+                e.preventDefault();
+                reportCheating('RIGHT_CLICK');
+            });
+        }
+    </script>
+</body>
+</html>

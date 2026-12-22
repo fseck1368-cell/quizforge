@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QuizForge - Generateur de QCM</title>
+    <link rel="stylesheet" th:href="@{/css/style.css?v=9}">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#667eea">
+    <script>
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function(registrations) {
+            registrations.forEach(function(reg) { reg.unregister(); });
+        });
+        caches.keys().then(function(names) {
+            names.forEach(function(name) { caches.delete(name); });
+        });
+        navigator.serviceWorker.register('/sw.js');
+    }
+    </script>
+</head>
+<body>
+    <!-- Floating quiz decorations -->
+    <div class="quiz-decorations">
+        <span class="deco deco-1">?</span>
+        <span class="deco deco-2">A</span>
+        <span class="deco deco-3">B</span>
+        <span class="deco deco-4">C</span>
+        <span class="deco deco-5">D</span>
+        <span class="deco deco-6">&#10003;</span>
+        <span class="deco deco-7">?</span>
+        <span class="deco deco-8">&#10007;</span>
+    </div>
+
+    <header>
+        <div style="position: absolute; top: 10px; right: 20px; z-index: 10;">
+            <a href="?lang=fr" style="color: white; text-decoration: none; font-weight: 600; font-size: 0.85rem;">FR</a> |
+            <a href="?lang=en" style="color: white; text-decoration: none; font-weight: 600; font-size: 0.85rem;">EN</a>
+        </div>
+        <h1>QuizForge</h1>
+        <p>Generateur automatique de QCM par Intelligence Artificielle</p>
+        <nav class="header-nav">
+            <a th:href="@{/}" class="nav-link active">Accueil</a>
+            <a th:href="@{/stats}" class="nav-link">Statistiques</a>
+            <a th:href="@{/leaderboard}" class="nav-link">Classement</a>
+            <a th:href="@{/admin/invite-codes}" class="nav-link" sec:authorize="hasRole('ADMIN')">Codes d'invitation</a>
+            <form th:action="@{/logout}" method="post" style="display:inline;">
+                <button type="submit" class="nav-link" style="background:none;border:none;cursor:pointer;font:inherit;">Deconnexion</button>
+            </form>
+        </nav>
+    </header>
+
+    <main>
+        <div th:if="${error}" class="alert alert-error">
+            <p th:text="${error}"></p>
+        </div>
+
+        <div th:if="${success}" class="alert alert-success">
+            <p th:text="${success}"></p>
+        </div>
+
+        <!-- TEACHER / ADMIN view -->
+        <div th:if="${!isStudent}">
+            <section class="generate-section">
+                <h2>Generer un QCM</h2>
+
+                <!-- Generation par sujet -->
+                <form th:action="@{/generate}" method="post" th:object="${request}" id="generate-form">
+                    <div class="form-group">
+                        <label for="subject">Sujet *</label>
+                        <input type="text" id="subject" th:field="*{subject}"
+                               placeholder="Ex: Les bases de la programmation Java" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="sourceText">Texte source (optionnel)</label>
+                        <textarea id="sourceText" th:field="*{sourceText}" rows="5"
+                                  placeholder="Collez ici le contenu de votre cours..."></textarea>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="difficulty">Difficulte</label>
+                            <select id="difficulty" th:field="*{difficulty}">
+                                <option value="EASY">Facile</option>
+                                <option value="MEDIUM" selected>Moyen</option>
+                                <option value="HARD">Difficile</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="bloomLevel">Niveau Bloom</label>
+                            <select id="bloomLevel" th:field="*{bloomLevel}">
+                                <option value="REMEMBER">Memoriser</option>
+                                <option value="UNDERSTAND" selected>Comprendre</option>
+                                <option value="APPLY">Appliquer</option>
+                                <option value="ANALYZE">Analyser</option>
+                                <option value="EVALUATE">Evaluer</option>
+                                <option value="CREATE">Creer</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="numberOfQuestions">Nb questions</label>
+                            <input type="number" id="numberOfQuestions" th:field="*{numberOfQuestions}"
+                                   min="1" max="30" value="5">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="numberOfAnswers">Nb reponses</label>
+                            <input type="number" id="numberOfAnswers" th:field="*{numberOfAnswers}"
+                                   min="2" max="6" value="4">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="language">Langue</label>
+                            <select id="language" th:field="*{language}">
+                                <option value="fr" selected>Francais</option>
+                                <option value="en">English</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" id="generate-btn">
+                        <span class="btn-text">Generer le QCM</span>
+                        <span class="btn-loading" style="display:none;">
+                            <span class="loading-spinner-small"></span> Generation en cours...
+                        </span>
+                    </button>
+                </form>
+
+                <hr>
+
+                <!-- Generation par fichier -->
+                <h3>Ou importer un document</h3>
+                <form th:action="@{/upload}" method="post" enctype="multipart/form-data">
+                    <div class="upload-zone" id="drop-zone">
+                        <div class="upload-icon">&#128196;</div>
+                        <p>Glissez un fichier ici ou cliquez pour selectionner</p>
+                        <input type="file" id="file" name="file" accept=".pdf,.txt" class="file-input">
+                        <p class="file-name" id="file-name"></p>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Sujet</label>
+                            <input type="text" name="subject" placeholder="Sujet du QCM" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Difficulte</label>
+                            <select name="difficulty">
+                                <option value="EASY">Facile</option>
+                                <option value="MEDIUM" selected>Moyen</option>
+                                <option value="HARD">Difficile</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Niveau Bloom</label>
+                            <select name="bloomLevel">
+                                <option value="REMEMBER">Memoriser</option>
+                                <option value="UNDERSTAND" selected>Comprendre</option>
+                                <option value="APPLY">Appliquer</option>
+                                <option value="ANALYZE">Analyser</option>
+                                <option value="EVALUATE">Evaluer</option>
+                                <option value="CREATE">Creer</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Questions</label>
+                            <input type="number" name="numberOfQuestions" value="5" min="1" max="30">
+                        </div>
+                        <div class="form-group">
+                            <label>Nb reponses</label>
+                            <input type="number" name="numberOfAnswers" value="4" min="2" max="6">
+                        </div>
+                        <div class="form-group">
+                            <label>Langue</label>
+                            <select name="language">
+                                <option value="fr" selected>Francais</option>
+                                <option value="en">English</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-secondary">Importer et Generer</button>
+                </form>
+
+                <hr>
+
+                <!-- Import Moodle GIFT -->
+                <h3>Importer depuis Moodle (format GIFT)</h3>
+                <form th:action="@{/import/moodle}" method="post" enctype="multipart/form-data">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Fichier GIFT (.txt)</label>
+                            <input type="file" name="file" accept=".txt,.gift" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Sujet</label>
+                            <input type="text" name="subject" placeholder="Sujet" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-secondary">Importer GIFT</button>
+                </form>
+            </section>
+
+            <section class="history-section" th:if="${quizzes != null && !quizzes.isEmpty()}">
+                <h2>Mes QCM</h2>
+                <div class="quiz-list">
+                    <div th:each="quiz : ${quizzes}" class="quiz-card">
+                        <div class="quiz-card-header">
+                            <h3 th:text="${quiz.title}">Titre</h3>
+                        </div>
+                        <p class="quiz-card-meta">
+                            <span class="badge badge-subject" th:text="${quiz.subject}">Sujet</span>
+                            <span class="badge" th:classappend="${quiz.difficulty.name() == 'EASY' ? 'badge-easy' : (quiz.difficulty.name() == 'HARD' ? 'badge-hard' : 'badge-medium')}" th:text="${quiz.difficulty}">Difficulte</span>
+                            <span class="badge badge-info" th:text="${quiz.questions.size() + ' questions'}">N</span>
+                        </p>
+                        <p class="date" th:text="${#temporals.format(quiz.createdAt, 'dd/MM/yyyy HH:mm')}">Date</p>
+                        <div class="quiz-card-actions">
+                            <a th:href="@{/quiz/{id}(id=${quiz.id})}" class="btn btn-small">Voir</a>
+                            <a th:href="@{/exam/{id}(id=${quiz.id})}" class="btn btn-small btn-success">Examen</a>
+                            <a th:href="@{/stats/quiz/{id}(id=${quiz.id})}" class="btn btn-small btn-info">Stats</a>
+                            <button class="btn btn-small btn-outline" th:attr="data-token=${quiz.shareToken}" onclick="copyShareLink(this)">Partager</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- STUDENT view -->
+        <div th:if="${isStudent}">
+            <div style="display: flex; gap: 10px; margin-bottom: 1.5rem; flex-wrap: wrap;">
+                <a th:href="@{/leaderboard}" class="btn btn-small btn-info">Classement general</a>
+            </div>
+
+            <section class="generate-section">
+                <h2>Mes examens assignes</h2>
+
+                <div th:if="${assignedQuizzes == null || assignedQuizzes.isEmpty()}">
+                    <p style="color: #999; text-align: center; padding: 2rem;">Aucun examen ne vous a ete assigne pour le moment.</p>
+                </div>
+
+                <div class="quiz-list" th:if="${assignedQuizzes != null && !assignedQuizzes.isEmpty()}">
+                    <div th:each="quiz : ${assignedQuizzes}" class="quiz-card">
+                        <div class="quiz-card-header">
+                            <h3 th:text="${quiz.title}">Titre</h3>
+                        </div>
+                        <p class="quiz-card-meta">
+                            <span class="badge badge-subject" th:text="${quiz.subject}">Sujet</span>
+                            <span class="badge" th:classappend="${quiz.difficulty.name() == 'EASY' ? 'badge-easy' : (quiz.difficulty.name() == 'HARD' ? 'badge-hard' : 'badge-medium')}" th:text="${quiz.difficulty}">Difficulte</span>
+                            <span class="badge badge-info" th:text="${quiz.questions.size() + ' questions'}">N</span>
+                        </p>
+                        <div class="quiz-card-actions">
+                            <a th:if="${!passedQuizIds.contains(quiz.id)}" th:href="@{/exam/{id}(id=${quiz.id})}" class="btn btn-small btn-success">Passer l'examen</a>
+                            <span th:if="${passedQuizIds.contains(quiz.id)}" class="badge badge-easy" style="padding:0.5rem 1rem;">Deja passe</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="history-section" th:if="${attempts != null && !attempts.isEmpty()}" style="margin-top: 2rem;">
+                <h2>Mes tentatives</h2>
+                <div class="quiz-list">
+                    <div th:each="attempt : ${attempts}" class="quiz-card">
+                        <div class="quiz-card-header">
+                            <h3 th:text="${attempt.quiz.title}">Titre du quiz</h3>
+                        </div>
+                        <p class="quiz-card-meta">
+                            <span class="badge badge-subject" th:text="${attempt.quiz.subject}">Sujet</span>
+                            <span class="badge" th:classappend="${attempt.scorePercentage >= 70 ? 'badge-easy' : (attempt.scorePercentage >= 50 ? 'badge-medium' : 'badge-hard')}"
+                                  th:text="${#numbers.formatDecimal(attempt.scorePercentage, 0, 1) + '%'}">Score</span>
+                            <span class="badge badge-info" th:text="${attempt.score + '/' + attempt.totalQuestions}">Score</span>
+                        </p>
+                        <p class="date" th:text="${attempt.completedAt != null ? #temporals.format(attempt.completedAt, 'dd/MM/yyyy HH:mm') : 'En cours'}">Date</p>
+                        <div class="quiz-card-actions">
+                            <a th:href="@{/exam/{id}/results/{attemptId}(id=${attempt.quiz.id}, attemptId=${attempt.id})}" class="btn btn-small btn-info">Voir resultats</a>
+                            <a th:href="@{/revision/quiz/{id}(id=${attempt.quiz.id})}" class="btn btn-small btn-outline">Revision</a>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <div id="toast-container"></div>
+
+    <script th:if="${!isStudent}">
+        // Loading state on form submit
+        document.getElementById('generate-form').addEventListener('submit', function() {
+            document.querySelector('.btn-text').style.display = 'none';
+            document.querySelector('.btn-loading').style.display = 'inline-flex';
+            document.getElementById('generate-btn').disabled = true;
+        });
+
+        // Drag and drop
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file');
+        const fileName = document.getElementById('file-name');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+            if (e.dataTransfer.files.length) {
+                fileInput.files = e.dataTransfer.files;
+                fileName.textContent = e.dataTransfer.files[0].name;
+            }
+        });
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files.length) fileName.textContent = fileInput.files[0].name;
+        });
+
+        // Share link
+        function copyShareLink(btn) {
+            const token = btn.getAttribute('data-token');
+            const url = window.location.origin + '/exam/share/' + token;
+            navigator.clipboard.writeText(url).then(() => {
+                showToast('Lien copie dans le presse-papier!', 'success');
+            });
+        }
+
+        // Toast notifications
+        function showToast(message, type) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'toast toast-' + type;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => toast.classList.add('show'), 10);
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>

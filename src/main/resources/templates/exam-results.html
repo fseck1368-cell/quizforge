@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QuizForge - Resultats</title>
+    <link rel="stylesheet" th:href="@{/css/style.css?v=9}">
+</head>
+<body>
+    <!-- Floating quiz decorations -->
+    <div class="quiz-decorations">
+        <span class="deco deco-1">?</span>
+        <span class="deco deco-2">A</span>
+        <span class="deco deco-3">B</span>
+        <span class="deco deco-4">C</span>
+        <span class="deco deco-5">D</span>
+        <span class="deco deco-6">&#10003;</span>
+        <span class="deco deco-7">?</span>
+        <span class="deco deco-8">&#10007;</span>
+    </div>
+
+    <header>
+        <h1><a th:href="@{/}">QuizForge</a></h1>
+    </header>
+
+    <main>
+        <div class="exam-results">
+            <h2>Resultats de l'examen</h2>
+            <p class="student-name" th:text="'Candidat: ' + ${attempt.studentName}">Nom</p>
+
+            <div class="score-display">
+                <div class="score-circle" th:classappend="${attempt.scorePercentage >= 70 ? 'score-good' : (attempt.scorePercentage >= 50 ? 'score-ok' : 'score-bad')}">
+                    <span class="score-value" th:text="${#numbers.formatDecimal(attempt.scorePercentage, 0, 0) + '%'}">75%</span>
+                </div>
+                <div class="score-details">
+                    <p th:text="${attempt.score + ' / ' + attempt.totalQuestions + ' points'}">Score</p>
+                    <p th:text="'Temps: ' + ${attempt.timeSpentSeconds / 60} + 'min ' + ${attempt.timeSpentSeconds % 60} + 's'">Temps</p>
+                </div>
+            </div>
+
+            <h3>Correction detaillee</h3>
+            <div class="correction-list">
+                <div th:each="aa, iter : ${attempt.attemptAnswers}"
+                     class="correction-card"
+                     th:classappend="${aa.correct ? 'correct' : 'incorrect'}">
+                    <h4 th:text="'Question ' + ${iter.count}">Q</h4>
+                    <p class="question-text" th:text="${aa.question.text}">Texte</p>
+                    <p class="your-answer">
+                        <strong>Votre reponse: </strong>
+                        <span th:if="${aa.selectedAnswer != null}" th:text="${aa.selectedAnswer.text}">R</span>
+                        <span th:if="${aa.selectedAnswer == null}">Aucune reponse</span>
+                    </p>
+                    <p th:if="${!aa.correct}" class="correct-answer">
+                        <strong>Bonne reponse: </strong>
+                        <span th:each="a : ${aa.question.answers}" th:if="${a.correct}" th:text="${a.text}">R</span>
+                    </p>
+                    <div th:if="${!aa.correct && aa.selectedAnswer != null}">
+                        <button class="btn btn-small btn-outline"
+                                th:attr="data-quiz-id=${quiz.id}, data-question-index=${iter.index}, data-answer-id=${aa.selectedAnswer.id}"
+                                onclick="requestFeedback(this)">
+                            Explication IA
+                        </button>
+                        <div class="feedback-box" style="display:none; margin-top:0.8rem; padding:1rem; background:var(--bg-primary); border-radius:var(--border-radius-sm); border:1px solid var(--border-color);"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="result-actions" style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 2rem;">
+                <a th:href="@{/}" class="btn btn-secondary">Retour a l'accueil</a>
+                <a th:href="@{/revision/quiz/{id}(id=${quiz.id})}" class="btn btn-info">Mode revision</a>
+                <a th:href="@{/leaderboard/quiz/{id}(id=${quiz.id})}" class="btn btn-small btn-outline">Classement</a>
+                <a th:href="@{/logout}" class="btn btn-primary"
+                   onclick="event.preventDefault(); document.getElementById('logout-form').submit();">Se deconnecter</a>
+            </div>
+            <form id="logout-form" th:action="@{/logout}" method="post" style="display:none;"></form>
+        </div>
+    </main>
+
+    <script>
+        function requestFeedback(btn) {
+            const quizId = btn.getAttribute('data-quiz-id');
+            const questionIndex = parseInt(btn.getAttribute('data-question-index'));
+            const answerId = parseInt(btn.getAttribute('data-answer-id'));
+            const feedbackBox = btn.nextElementSibling;
+
+            btn.disabled = true;
+            btn.textContent = 'Chargement...';
+
+            fetch('/exam/feedback', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({quizId: parseInt(quizId), questionIndex: questionIndex, selectedAnswerId: answerId})
+            })
+            .then(r => r.json())
+            .then(data => {
+                feedbackBox.style.display = 'block';
+                feedbackBox.textContent = data.feedback;
+                btn.style.display = 'none';
+            })
+            .catch(err => {
+                btn.disabled = false;
+                btn.textContent = 'Explication IA';
+                alert('Erreur: ' + err.message);
+            });
+        }
+    </script>
+</body>
+</html>

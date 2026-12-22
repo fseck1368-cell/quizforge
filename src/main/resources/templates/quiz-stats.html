@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="'QuizForge - Stats: ' + ${quiz.title}">Stats Quiz</title>
+    <link rel="stylesheet" th:href="@{/css/style.css?v=9}">
+</head>
+<body>
+    <!-- Floating quiz decorations -->
+    <div class="quiz-decorations">
+        <span class="deco deco-1">?</span>
+        <span class="deco deco-2">A</span>
+        <span class="deco deco-3">B</span>
+        <span class="deco deco-4">C</span>
+        <span class="deco deco-5">D</span>
+        <span class="deco deco-6">&#10003;</span>
+        <span class="deco deco-7">?</span>
+        <span class="deco deco-8">&#10007;</span>
+    </div>
+
+    <header>
+        <h1><a th:href="@{/}">QuizForge</a></h1>
+    </header>
+
+    <main>
+        <div class="quiz-header">
+            <h2 th:text="'Statistiques: ' + ${quiz.title}">Titre</h2>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-value" th:text="${attemptCount}">0</div>
+                <div class="stat-label">Tentatives</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" th:text="${#numbers.formatDecimal(avgScore, 0, 1) + '%'}">0%</div>
+                <div class="stat-label">Score moyen</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" th:text="${#numbers.formatDecimal(avgTime / 60, 0, 1) + ' min'}">0 min</div>
+                <div class="stat-label">Temps moyen</div>
+            </div>
+        </div>
+
+        <section class="history-section" th:if="${!attempts.isEmpty()}">
+            <h2>Historique des tentatives</h2>
+            <div class="quiz-list">
+                <div th:each="attempt : ${attempts}" class="quiz-card">
+                    <p>
+                        <strong th:text="${attempt.studentName}">Etudiant</strong>
+                        <span class="badge" th:classappend="${attempt.scorePercentage >= 70 ? 'badge-easy' : (attempt.scorePercentage >= 50 ? 'badge-medium' : 'badge-hard')}"
+                              th:text="${attempt.score + '/' + attempt.totalQuestions}">Score</span>
+                        <span class="badge badge-info" th:text="${#numbers.formatDecimal(attempt.scorePercentage, 0, 0) + '%'}">%</span>
+                    </p>
+                    <p class="date" th:if="${attempt.completedAt != null}" th:text="${#temporals.format(attempt.completedAt, 'dd/MM/yyyy HH:mm')}">Date</p>
+                </div>
+            </div>
+        </section>
+
+        <a th:href="@{/}" class="btn btn-back">Retour</a>
+    </main>
+</body>
+</html>

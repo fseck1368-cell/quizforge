@@ -1,0 +1,15 @@
+target/
+.git/
+.idea/
+*.md
+*.pptx
+*.docx
+*.webm
+*.mp4
+diagrammes/
+demo_videos/
+pdf_figures/
+screenshots/
+*.py
+*.jpeg
+*.png

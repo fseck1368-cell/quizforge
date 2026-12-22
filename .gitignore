@@ -1,0 +1,38 @@
+target/
+*.class
+*.jar
+*.log
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Build artifacts
+hs_err_pid*
+
+# Non-project files
+diagrammes/
+demo_videos/
+pdf_figures/
+screenshots/
+*.webm
+*.pptx
+*.docx
+*.jpeg
+*.png
+cookies.txt
+login_page.html
+
+# Python scripts (not part of the app)
+create_pptx.py
+create_script.py
+add_videos_to_pptx.py
+record_demo.py
+generate_pptx.py
+generate_script.py
+
+# Other non-project files
+evaluation_results.json
+test_output.txt
+sections_a_ajouter.docx
+memoir_work.docx

@@ -1,0 +1,44 @@
+spring:
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+
+  thymeleaf:
+    cache: true
+
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: ${MAIL_USERNAME:fseck1368@gmail.com}
+    password: ${MAIL_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+llm:
+  provider: claude
+  claude:
+    api-key: ${CLAUDE_API_KEY}
+    model: claude-sonnet-4-6
+    base-url: https://api.anthropic.com/v1
+  openai:
+    api-key: ${OPENAI_API_KEY:none}
+    model: gpt-4o
+    base-url: https://api.openai.com/v1
+
+jwt:
+  secret: ${JWT_SECRET}
+  expiration: 86400000
+
+server:
+  port: ${PORT:8080}

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QuizForge - Mode Revision</title>
+    <link rel="stylesheet" th:href="@{/css/style.css?v=9}">
+</head>
+<body>
+    <!-- Floating quiz decorations -->
+    <div class="quiz-decorations">
+        <span class="deco deco-1">?</span>
+        <span class="deco deco-2">A</span>
+        <span class="deco deco-3">B</span>
+        <span class="deco deco-4">C</span>
+        <span class="deco deco-5">D</span>
+        <span class="deco deco-6">&#10003;</span>
+        <span class="deco deco-7">?</span>
+        <span class="deco deco-8">&#10007;</span>
+    </div>
+
+    <header>
+        <h1><a th:href="@{/}">QuizForge</a></h1>
+        <p>Mode Revision - Flashcards</p>
+    </header>
+
+    <main>
+        <div class="generate-section">
+            <h2>Questions a reviser</h2>
+            <p class="date" th:text="${questions.size() + ' questions echouees'}">N questions</p>
+
+            <div th:if="${questions.isEmpty()}" class="alert alert-success">
+                <p>Bravo! Aucune question a reviser. Vous avez tout reussi!</p>
+            </div>
+
+            <div id="flashcard-container" th:if="${!questions.isEmpty()}">
+                <div th:each="question, iter : ${questions}"
+                     th:id="'card-' + ${iter.index}"
+                     class="question-card flashcard"
+                     style="display:none;">
+                    <div class="flashcard-front">
+                        <span class="badge badge-info" th:text="'Carte ' + ${iter.count} + '/' + ${questions.size()}">N</span>
+                        <p class="question-text" th:text="${question.text}">Question</p>
+                        <button class="btn btn-primary" th:onclick="'flipCard(' + ${iter.index} + ')'">Voir la reponse</button>
+                    </div>
+                    <div class="flashcard-back" style="display:none;">
+                        <p class="question-text" th:text="${question.text}">Question</p>
+                        <ul class="answers">
+                            <li th:each="answer : ${question.answers}"
+                                th:classappend="${answer.correct ? 'correct' : ''}">
+                                <span th:text="${answer.text}">Reponse</span>
+                                <span th:if="${answer.correct}" class="check-mark">&#10003;</span>
+                            </li>
+                        </ul>
+                        <div class="exam-nav" style="margin-top:1rem;">
+                            <button class="btn btn-secondary" th:onclick="'prevCard(' + ${iter.index} + ')'">Precedent</button>
+                            <button class="btn btn-primary" th:onclick="'nextCard(' + ${iter.index} + ')'">Suivant</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <a th:href="@{/}" class="btn btn-back">Retour</a>
+    </main>
+
+    <script>
+        let currentCard = 0;
+        const totalCards = document.querySelectorAll('.flashcard').length;
+        if (totalCards > 0) document.getElementById('card-0').style.display = 'block';
+
+        function flipCard(index) {
+            const card = document.getElementById('card-' + index);
+            card.querySelector('.flashcard-front').style.display = 'none';
+            card.querySelector('.flashcard-back').style.display = 'block';
+        }
+
+        function nextCard(index) {
+            if (index < totalCards - 1) {
+                document.getElementById('card-' + index).style.display = 'none';
+                document.getElementById('card-' + (index + 1)).style.display = 'block';
+                currentCard = index + 1;
+            }
+        }
+
+        function prevCard(index) {
+            if (index > 0) {
+                document.getElementById('card-' + index).style.display = 'none';
+                document.getElementById('card-' + (index - 1)).style.display = 'block';
+                currentCard = index - 1;
+            }
+        }
+    </script>
+</body>
+</html>

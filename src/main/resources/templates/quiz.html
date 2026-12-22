@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="'QuizForge - ' + ${quiz.title}">Quiz</title>
+    <link rel="stylesheet" th:href="@{/css/style.css?v=9}">
+</head>
+<body>
+    <!-- Floating quiz decorations -->
+    <div class="quiz-decorations">
+        <span class="deco deco-1">?</span>
+        <span class="deco deco-2">A</span>
+        <span class="deco deco-3">B</span>
+        <span class="deco deco-4">C</span>
+        <span class="deco deco-5">D</span>
+        <span class="deco deco-6">&#10003;</span>
+        <span class="deco deco-7">?</span>
+        <span class="deco deco-8">&#10007;</span>
+    </div>
+
+    <header>
+        <h1><a th:href="@{/}">QuizForge</a></h1>
+        <nav class="header-nav">
+            <a th:href="@{/}" class="nav-link">Accueil</a>
+            <a th:href="@{/stats}" class="nav-link">Statistiques</a>
+            <a th:href="@{/leaderboard}" class="nav-link">Classement</a>
+            <form th:action="@{/logout}" method="post" style="display:inline;">
+                <button type="submit" class="nav-link" style="background:none;border:none;cursor:pointer;font:inherit;">Deconnexion</button>
+            </form>
+        </nav>
+    </header>
+
+    <main>
+        <div th:if="${error}" class="alert alert-error">
+            <p th:text="${error}"></p>
+        </div>
+        <div th:if="${success}" class="alert alert-success">
+            <p th:text="${success}"></p>
+        </div>
+
+        <div class="quiz-header">
+            <h2 th:text="${quiz.title}">Titre du QCM</h2>
+            <div class="quiz-meta">
+                <span class="badge badge-subject" th:text="${quiz.subject}">Sujet</span>
+                <span class="badge" th:classappend="${quiz.difficulty.name() == 'EASY' ? 'badge-easy' : (quiz.difficulty.name() == 'HARD' ? 'badge-hard' : 'badge-medium')}" th:text="${quiz.difficulty}">Difficulte</span>
+                <span class="badge badge-bloom" th:text="${quiz.bloomLevel}">Bloom</span>
+                <span class="badge badge-info" th:text="${quiz.questions.size() + ' questions'}">N</span>
+            </div>
+            <div class="quiz-actions">
+                <div class="export-buttons">
+                    <a th:href="@{/quiz/{id}/export/pdf(id=${quiz.id})}" class="btn btn-primary">Exporter PDF</a>
+                    <a th:href="@{/quiz/{id}/export/moodle(id=${quiz.id})}" class="btn btn-secondary">Exporter Moodle</a>
+                    <a th:href="@{/exam/{id}(id=${quiz.id})}" class="btn btn-success">Mode Examen</a>
+                    <a th:href="@{/stats/quiz/{id}(id=${quiz.id})}" class="btn btn-info">Statistiques</a>
+                    <a th:href="@{/leaderboard/quiz/{id}(id=${quiz.id})}" class="btn btn-small">Classement</a>
+                    <a th:href="@{/revision/quiz/{id}(id=${quiz.id})}" class="btn btn-small">Revision</a>
+                    <form th:action="@{/quiz/{id}/duplicate(id=${quiz.id})}" method="post" style="display:inline;">
+                        <button type="submit" class="btn btn-small btn-outline">Dupliquer</button>
+                    </form>
+                    <form th:action="@{/quiz/{id}/delete(id=${quiz.id})}" method="post" style="display:inline;">
+                        <button type="submit" class="btn btn-small btn-danger" onclick="return confirm('Etes-vous sur de vouloir supprimer ce QCM? Cette action est irreversible.')">Supprimer</button>
+                    </form>
+                </div>
+                <div class="share-section">
+                    <span class="share-label">Lien de partage:</span>
+                    <code class="share-link" th:id="'share-url'" th:text="${'exam/share/' + quiz.shareToken}">lien</code>
+                    <button class="btn btn-small btn-outline" onclick="copyLink()">Copier</button>
+                </div>
+
+                <!-- Exam configuration section -->
+                <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.1);">
+                    <h4 style="margin: 0 0 10px 0;">Configurer l'examen</h4>
+                    <form th:action="@{/quiz/{id}/config(id=${quiz.id})}" method="post" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap;">
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label>Chronometre (minutes)</label>
+                            <input type="number" name="timeLimitMinutes" th:value="${quiz.timeLimitMinutes}" min="1" max="180" placeholder="Illimite" style="width: 120px;">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label>Tentatives max</label>
+                            <input type="number" name="maxAttempts" th:value="${quiz.maxAttempts}" min="1" max="10" placeholder="1" style="width: 100px;">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0; display: flex; align-items: center; gap: 8px;">
+                            <input type="checkbox" name="shuffleQuestions" id="shuffleQ" th:checked="${quiz.shuffleQuestions}" value="true">
+                            <label for="shuffleQ" style="margin: 0;">Melanger questions</label>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0; display: flex; align-items: center; gap: 8px;">
+                            <input type="checkbox" name="shuffleAnswers" id="shuffleA" th:checked="${quiz.shuffleAnswers}" value="true">
+                            <label for="shuffleA" style="margin: 0;">Melanger reponses</label>
+                        </div>
+                        <button type="submit" class="btn btn-small btn-success">Enregistrer</button>
+                    </form>
+                </div>
+
+                <!-- QR Code section -->
+                <div style="margin-top: 15px; text-align: center; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.1);">
+                    <h4 style="margin: 0 0 10px 0; color: var(--text-secondary);">QR Code d'acces</h4>
+                    <img th:src="@{/quiz/{id}/qrcode(id=${quiz.id})}" alt="QR Code" style="width: 200px; height: 200px; border: 1px solid var(--border-color); border-radius: 8px; background: white; padding: 8px;">
+                    <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 8px;">Les etudiants peuvent scanner ce QR code pour acceder a l'examen</p>
+                </div>
+
+                <!-- Monitor and Export buttons -->
+                <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.1); display: flex; gap: 10px; flex-wrap: wrap;">
+                    <a th:href="@{/monitor/{id}(id=${quiz.id})}" target="_blank" class="btn btn-small btn-danger" style="display: inline-flex; align-items: center; gap: 6px;">
+                        <span style="width: 8px; height: 8px; background: white; border-radius: 50%; display: inline-block; animation: pulse 1.5s infinite;"></span>
+                        Surveiller en direct
+                    </a>
+                    <a th:href="@{/export/quiz/{id}/excel(id=${quiz.id})}" class="btn btn-small btn-success">Exporter en Excel</a>
+                </div>
+
+                <!-- Share by email section -->
+                <div class="share-section" style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.1);">
+                    <h4 style="margin: 0 0 10px 0;">Partager par email</h4>
+                    <form th:action="@{/quiz/{id}/share/email(id=${quiz.id})}" method="post" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap;">
+                        <div class="form-group" style="flex: 1; min-width: 250px; margin-bottom: 0;">
+                            <input type="text" name="emails" placeholder="email1@example.com, email2@example.com" required
+                                   style="width: 100%; margin: 0;">
+                        </div>
+                        <button type="submit" class="btn btn-small btn-success">Envoyer</button>
+                    </form>
+                    <p style="font-size: 0.8rem; color: #999; margin-top: 5px;">Separez les adresses par des virgules. Un email avec le lien d'examen sera envoye a chaque destinataire.</p>
+                </div>
+
+                <!-- Current assignments -->
+                <div th:if="${assignments != null && !assignments.isEmpty()}" style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.1);">
+                    <h4 style="margin: 0 0 10px 0;">Etudiants assignes</h4>
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                        <span th:each="assignment : ${assignments}" class="badge badge-info" th:text="${assignment.studentEmail}">email</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="questions">
+            <div th:each="question, iter : ${quiz.questions}" class="question-card">
+                <h3 style="display:flex; align-items:center; justify-content:space-between;">
+                    <span>
+                        <span th:text="'Question ' + ${iter.count}">Q</span>
+                        <span class="bloom-tag" th:text="${question.bloomLevel}">Bloom</span>
+                        <span class="badge badge-info" th:if="${question.points > 1}" th:text="${question.points + ' pts'}">pts</span>
+                    </span>
+                    <form th:action="@{/quiz/{id}/regenerate/{idx}(id=${quiz.id}, idx=${iter.index})}" method="post" style="display:inline;">
+                        <button type="submit" class="btn btn-small btn-outline">Regenerer</button>
+                    </form>
+                </h3>
+                <p class="question-text" th:text="${question.text}">Texte</p>
+
+                <ul class="answers">
+                    <li th:each="answer, aIter : ${question.answers}"
+                        th:classappend="${answer.correct} ? 'correct' : ''">
+                        <span class="answer-letter"
+                              th:text="${'ABCDEF'.charAt(aIter.index)}">A</span>
+                        <span th:text="${answer.text}">Reponse</span>
+                        <span th:if="${answer.correct}" class="check-mark">&#10003;</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <a th:href="@{/}" class="btn btn-back">Retour</a>
+    </main>
+
+    <div id="toast-container"></div>
+
+    <script>
+        function copyLink() {
+            const url = window.location.origin + '/' + document.getElementById('share-url').textContent;
+            navigator.clipboard.writeText(url).then(() => {
+                const container = document.getElementById('toast-container');
+                const toast = document.createElement('div');
+                toast.className = 'toast toast-success show';
+                toast.textContent = 'Lien copie!';
+                container.appendChild(toast);
+                setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 300); }, 3000);
+            });
+        }
+    </script>
+</body>
+</html>
